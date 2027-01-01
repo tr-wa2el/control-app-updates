@@ -1,0 +1,26 @@
+name: release
+on:
+  push:
+    branches: [main, upload]
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: github.ref == 'refs/heads/upload'
+        run: |
+          n=$(cat number.txt); [[ "$n" =~ ^[1-9][0-9]{0,4}$ ]]
+          gh release create "v$n" update64.txt update32.txt data64.bin data32.bin --prerelease --target main --title "$n" --notes ""
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          n=$(cat latest.txt); [[ "$n" =~ ^[0-9]{1,5}$ ]]
+          if [ "$n" != 0 ]; then gh release edit "v$n" --prerelease=false --latest; fi
+          gh release list --limit 200 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease | not) | .tagName' | while read -r t; do
+            if [ "$t" != "v$n" ]; then gh release edit "$t" --prerelease; fi
+          done
